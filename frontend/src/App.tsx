@@ -32,8 +32,13 @@ export function App() {
           await setMeta("user", u);
         })
         .catch(async () => {
-          const cached = await getMeta<UserInfo>("user");
-          if (cached) setUser(cached);
+          if (!navigator.onLine) {
+            const cached = await getMeta<UserInfo>("user");
+            if (cached) setUser(cached);
+          } else {
+            await setMeta("user", null);
+            setUser(null);
+          }
         });
     } else {
       getMeta<UserInfo>("user").then((cached) => {
