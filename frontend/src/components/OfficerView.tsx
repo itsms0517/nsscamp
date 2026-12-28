@@ -332,11 +332,43 @@ export function OfficerView({ isOnline }: { isOnline: boolean }) {
 
           <div className="card">
             <h3>Import Students (CSV)</h3>
+            <p style={{ color: "var(--muted)", fontSize: 13, marginTop: 4 }}>
+              Required columns: <code>roll_no</code>, <code>name</code>. Optional:{" "}
+              <code>phone</code>, <code>group</code>, <code>role</code> (<code>volunteer</code> or{" "}
+              <code>group_leader</code>), <code>photo_consent</code> (<code>yes</code>/<code>no</code>),{" "}
+              <code>password</code> (defaults to <code>roll_no</code>).
+            </p>
+            <div className="row" style={{ marginBottom: 8 }}>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={() =>
+                  setCsvText(
+                    "roll_no,name,phone,group,role,photo_consent\nNSS101,Aarav Patil,9876543210,Group A,volunteer,yes\nNSS102,Meera Joshi,9876543211,Group A,group_leader,yes"
+                  )
+                }
+              >
+                Load Sample CSV
+              </button>
+              <label className="btn btn-secondary" style={{ cursor: "pointer" }}>
+                Upload .csv File
+                <input
+                  type="file"
+                  accept=".csv,text/csv"
+                  style={{ display: "none" }}
+                  onChange={async (e) => {
+                    const file = e.target.files?.[0];
+                    e.target.value = "";
+                    if (file) setCsvText(await file.text());
+                  }}
+                />
+              </label>
+            </div>
             <form onSubmit={handleImportCsv}>
               <textarea
                 className="textarea"
-                rows={4}
-                placeholder="roll_no,name,phone,group,role,photo_consent"
+                rows={5}
+                placeholder={"roll_no,name,phone,group,role,photo_consent\nNSS101,Aarav Patil,9876543210,Group A,volunteer,yes"}
                 value={csvText}
                 onChange={(e) => setCsvText(e.target.value)}
               />
