@@ -1,0 +1,469 @@
+import { useEffect, useState, type FormEvent } from "react";
+import QRCode from "qrcode";
+import {
+  apiFetch,
+  formatIST,
+  sessionDurationHours,
+  type AttendanceRecord,
+  type CampInfo,
+  type CertificateInfo,
+  type SessionInfo,
+} from "../lib/api";
+import { cacheSessions, getCachedSessions, type CachedSession } from "../lib/db";
+import { computeQrCode, secondsRemainingInWindow } from "../lib/qr";
+
+export function OfficerView({ isOnline }: { isOnline: boolean }) {
+  const [camps, setCamps] = useState<CampInfo[]>([]);
+  const [selectedCampId, setSelectedCampId] = useState<number>(0);
+  const [sessions, setSessions] = useState<CachedSession[]>([]);
+  const [activeSessionId, setActiveSessionId] = useState<number>(0);
+  const [qrDataUrl, setQrDataUrl] = useState("");
+  const [qrCodeText, setQrCodeText] = useState("");
+  const [secondsLeft, setSecondsLeft] = useState(30);
+  const [attendance, setAttendance] = useState<AttendanceRecord[]>([]);
+  const [certificates, setCertificates] = useState<CertificateInfo[]>([]);
+  const [minPercent, setMinPercent] = useState<number>(75);
+  const [csvText, setCsvText] = useState("");
+  const apiBase = `${(import.meta.env.VITE_API_URL || "").replace(/\/$/, "")}/api/v1`;
+  const [message, setMessage] = useState("");
+
+  // Create camp form
+  const [campName, setCampName] = useState("");
+  const [village, setVillage] = useState("");
+  const [startDate, setStartDate] = useState("");
+  const [endDate, setEndDate] = useState("");
+
+  // Create session form
+  const [sessionTitle, setSessionTitle] = useState("");
+  const [sessionDate, setSessionDate] = useState("");
+  const [startTime, setStartTime] = useState("09:00");
+  const [endTime, setEndTime] = useState("11:00");
+
+  async function loadCamps() {
+    if (!navigator.onLine) {
+      const cached = await getCachedSessions();
+      setSessions(cached);
+      if (cached.length > 0 && !activeSessionId) setActiveSessionId(cached[0].id);
+      return;
+    }
+    try {
+      const list = await apiFetch<CampInfo[]>("/camps");
+      setCamps(list);
+      if (list.length > 0 && !selectedCampId) {
+        setSelectedCampId(list[0].id);
+      }
+    } catch {
+      const cached = await getCachedSessions();
+      setSessions(cached);
+    }
+  }
+
+  async function loadCampDetails(campId: number) {
+    if (!campId || !navigator.onLine) return;
+    const sess = await apiFetch<SessionInfo[]>(`/camps/${campId}/sessions`);
+    await cacheSessions(sess);
+    setSessions(sess);
+    if (sess.length > 0 && !activeSessionId) {
+      setActiveSessionId(sess[0].id);
+    }
+    const att = await apiFetch<AttendanceRecord[]>(`/camps/${campId}/attendance`);
+    setAttendance(att);
+    const certs = await apiFetch<CertificateInfo[]>(`/camps/${campId}/certificates`);
+    setCertificates(certs);
+  }
+
+  useEffect(() => {
+    loadCamps();
+  }, []);
+
+  useEffect(() => {
+    if (selectedCampId) loadCampDetails(selectedCampId);
+  }, [selectedCampId]);
+
+  useEffect(() => {
+    const sess = sessions.find((s) => s.id === activeSessionId);
+    if (!sess || !sess.qr_secret) {
+      setQrDataUrl("");
+      setQrCodeText("");
+      return;
+    }
+    let cancelled = false;
+    async function tick() {
+      if (!sess?.qr_secret) return;
+      const now = Date.now();
+      const code = await computeQrCode(sess.qr_secret, sess.id, now);
+      const payload = `${sess.id}|${code}`;
+      const url = await QRCode.toDataURL(payload, { width: 220, margin: 2 });
+      if (!cancelled) {
+        setQrCodeText(code);
+        setQrDataUrl(url);
+        setSecondsLeft(secondsRemainingInWindow(now));
+      }
+    }
+    tick();
+    const timer = setInterval(tick, 1000);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, [activeSessionId, sessions]);
+
+  async function handleCreateCamp(e: FormEvent) {
+    e.preventDefault();
+    setMessage("");
+    try {
+      const created = await apiFetch<CampInfo>("/camps", {
+        method: "POST",
+        body: JSON.stringify({
+          name: campName,
+          village,
+          start_date: startDate,
+          end_date: endDate,
+        }),
+      });
+      setCamps((prev) => [created, ...prev]);
+      setSelectedCampId(created.id);
+      setCampName("");
+      setVillage("");
+      setMessage(`Camp "${created.name}" created.`);
+    } catch (err) {
+      setMessage(err instanceof Error ? err.message : "Failed to create camp");
+    }
+  }
+
+  async function handleCreateSession(e: FormEvent) {
+    e.preventDefault();
+    if (!selectedCampId || !sessionDate || !startTime || !endTime) return;
+    try {
+      const startsAtIso = new Date(`${sessionDate}T${startTime}`).toISOString();
+      const endsAtIso = new Date(`${sessionDate}T${endTime}`).toISOString();
+      await apiFetch(`/camps/${selectedCampId}/sessions`, {
+        method: "POST",
+        body: JSON.stringify({
+          title: sessionTitle,
+          starts_at: startsAtIso,
+          ends_at: endsAtIso,
+        }),
+      });
+      setSessionTitle("");
+      await loadCampDetails(selectedCampId);
+      setMessage("Session created and secret cached for offline QR.");
+    } catch (err) {
+      setMessage(err instanceof Error ? err.message : "Failed to create session");
+    }
+  }
+
+  async function handleImportCsv(e: FormEvent) {
+    e.preventDefault();
+    if (!selectedCampId || !csvText.trim()) return;
+    try {
+      const res = await apiFetch<{ created: number; updated: number; errors: unknown[] }>(
+        `/camps/${selectedCampId}/members/import`,
+        {
+          method: "POST",
+          body: JSON.stringify({ csv: csvText }),
+        }
+      );
+      setMessage(`Imported: ${res.created} created, ${res.updated} updated.`);
+      setCsvText("");
+    } catch (err) {
+      setMessage(err instanceof Error ? err.message : "Import failed");
+    }
+  }
+
+  async function handleApprove(recordId: number, newStatus: "approved" | "rejected") {
+    try {
+      await apiFetch(`/attendance/${recordId}`, {
+        method: "PATCH",
+        body: JSON.stringify({ status: newStatus }),
+      });
+      if (selectedCampId) await loadCampDetails(selectedCampId);
+    } catch (err) {
+      setMessage(err instanceof Error ? err.message : "Update failed");
+    }
+  }
+
+  async function handleIssueCertificates() {
+    if (!selectedCampId) return;
+    try {
+      const res = await apiFetch<{ issued_count: number; certificates: CertificateInfo[] }>(
+        `/camps/${selectedCampId}/certificates`,
+        {
+          method: "POST",
+          body: JSON.stringify({ min_attendance_percent: minPercent }),
+        }
+      );
+      setCertificates(res.certificates);
+      setMessage(`Issued ${res.issued_count} certificates.`);
+    } catch (err) {
+      setMessage(err instanceof Error ? err.message : "Certificate issuance failed");
+    }
+  }
+
+  return (
+    <div>
+      {message && (
+        <div className="card" style={{ borderColor: "var(--primary)" }}>
+          {message}
+        </div>
+      )}
+
+      <div className="card">
+        <h2>Live Session QR (Works Offline)</h2>
+        <label>
+          Select Session
+          <select
+            className="select"
+            value={activeSessionId}
+            onChange={(e) => setActiveSessionId(Number(e.target.value))}
+          >
+            {sessions.length === 0 && <option value={0}>No sessions</option>}
+            {sessions.map((s) => (
+              <option key={s.id} value={s.id}>
+                {s.title}
+              </option>
+            ))}
+          </select>
+        </label>
+        {qrDataUrl && (
+          <div className="qr-box">
+            <img src={qrDataUrl} alt="Session QR" />
+            <p style={{ fontSize: 18, fontWeight: 700, letterSpacing: 2, margin: "8px 0 4px" }}>
+              {qrCodeText}
+            </p>
+            <p style={{ color: "var(--muted)", fontSize: 13, margin: 0 }}>
+              Refreshes in {secondsLeft}s
+            </p>
+          </div>
+        )}
+      </div>
+
+      {isOnline && (
+        <>
+          <div className="card">
+            <h3>Attendance Approval & Export</h3>
+            {selectedCampId > 0 && (
+              <div className="row" style={{ marginBottom: 12 }}>
+                <a
+                  className="btn btn-secondary"
+                  href={`${apiBase}/camps/${selectedCampId}/reports/attendance?format=csv`}
+                >
+                  Export CSV
+                </a>
+                <a
+                  className="btn btn-secondary"
+                  href={`${apiBase}/camps/${selectedCampId}/reports/attendance?format=xlsx`}
+                >
+                  Export Excel
+                </a>
+                <label style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 13 }}>
+                  Min %
+                  <input
+                    type="number"
+                    min={0}
+                    max={100}
+                    value={minPercent}
+                    onChange={(e) => setMinPercent(Number(e.target.value))}
+                    style={{ width: 64, padding: "6px 8px", borderRadius: 6, border: "1px solid var(--border)" }}
+                  />
+                </label>
+                <button className="btn" onClick={handleIssueCertificates}>
+                  Issue Certificates ({minPercent}%+)
+                </button>
+              </div>
+            )}
+            {attendance.length === 0 ? (
+              <p style={{ color: "var(--muted)", fontSize: 14 }}>No attendance records yet.</p>
+            ) : (
+              attendance.map((a) => (
+                <div
+                  key={a.id}
+                  className="row"
+                  style={{
+                    justifyContent: "space-between",
+                    padding: "8px 0",
+                    borderBottom: "1px solid var(--border)",
+                  }}
+                >
+                  <div>
+                    <strong>{a.roll_no}</strong> {a.user_name} ({a.session_title}){" "}
+                    <span className={`badge badge-${a.status}`}>{a.status}</span>
+                    <div style={{ fontSize: 12, color: "var(--muted)" }}>
+                      Scanned: {formatIST(a.scanned_at)}
+                    </div>
+                  </div>
+                  <div className="row">
+                    <button
+                      className="btn btn-success"
+                      onClick={() => handleApprove(a.id, "approved")}
+                    >
+                      Approve
+                    </button>
+                    <button
+                      className="btn btn-danger"
+                      onClick={() => handleApprove(a.id, "rejected")}
+                    >
+                      Reject
+                    </button>
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+
+          <div className="card">
+            <h3>Issued Certificates ({certificates.length})</h3>
+            {certificates.length === 0 ? (
+              <p style={{ color: "var(--muted)", fontSize: 14 }}>No certificates issued yet.</p>
+            ) : (
+              <ul style={{ paddingLeft: 18, margin: 0 }}>
+                {certificates.map((c) => (
+                  <li key={c.id} style={{ marginBottom: 6 }}>
+                    <strong>{c.roll_no}</strong> {c.user_name} — Code:{" "}
+                    <code style={{ fontWeight: 700, background: "#f1f5f9", padding: "2px 6px", borderRadius: 4 }}>
+                      {c.code}
+                    </code>{" "}
+                    ({c.hours} hrs · Issued {formatIST(c.issued_at)})
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+
+          <div className="card">
+            <h3>Import Students (CSV)</h3>
+            <form onSubmit={handleImportCsv}>
+              <textarea
+                className="textarea"
+                rows={4}
+                placeholder="roll_no,name,phone,group,role,photo_consent"
+                value={csvText}
+                onChange={(e) => setCsvText(e.target.value)}
+              />
+              <button className="btn" type="submit">
+                Import Students
+              </button>
+            </form>
+          </div>
+
+          <div className="card">
+            <h3>Sessions Schedule ({sessions.length})</h3>
+            {sessions.length === 0 ? (
+              <p style={{ color: "var(--muted)", fontSize: 14 }}>No sessions scheduled yet.</p>
+            ) : (
+              <ul style={{ paddingLeft: 18, margin: 0 }}>
+                {sessions.map((s) => (
+                  <li key={s.id} style={{ marginBottom: 6 }}>
+                    <strong>{s.title}</strong> — {formatIST(s.starts_at)} to {formatIST(s.ends_at)}{" "}
+                    <span className="badge badge-synced">
+                      {sessionDurationHours(s.starts_at, s.ends_at)} hrs
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+
+          <div className="card">
+            <h3>Create Session</h3>
+            <form onSubmit={handleCreateSession}>
+              <label>
+                Title
+                <input
+                  className="input"
+                  value={sessionTitle}
+                  onChange={(e) => setSessionTitle(e.target.value)}
+                  required
+                />
+              </label>
+              <label>
+                Date
+                <input
+                  className="input"
+                  type="date"
+                  value={sessionDate}
+                  onChange={(e) => setSessionDate(e.target.value)}
+                  required
+                />
+              </label>
+              <div className="row">
+                <label style={{ flex: 1 }}>
+                  Start Time
+                  <input
+                    className="input"
+                    type="time"
+                    value={startTime}
+                    onChange={(e) => setStartTime(e.target.value)}
+                    required
+                  />
+                </label>
+                <label style={{ flex: 1 }}>
+                  End Time
+                  <input
+                    className="input"
+                    type="time"
+                    value={endTime}
+                    onChange={(e) => setEndTime(e.target.value)}
+                    required
+                  />
+                </label>
+              </div>
+              <button className="btn" type="submit">
+                Add Session
+              </button>
+            </form>
+          </div>
+
+          <div className="card">
+            <h3>Create Camp</h3>
+            <form onSubmit={handleCreateCamp}>
+              <label>
+                Camp Name
+                <input
+                  className="input"
+                  value={campName}
+                  onChange={(e) => setCampName(e.target.value)}
+                  required
+                />
+              </label>
+              <label>
+                Village
+                <input
+                  className="input"
+                  value={village}
+                  onChange={(e) => setVillage(e.target.value)}
+                  required
+                />
+              </label>
+              <div className="row">
+                <label style={{ flex: 1 }}>
+                  Start Date
+                  <input
+                    className="input"
+                    type="date"
+                    value={startDate}
+                    onChange={(e) => setStartDate(e.target.value)}
+                    required
+                  />
+                </label>
+                <label style={{ flex: 1 }}>
+                  End Date
+                  <input
+                    className="input"
+                    type="date"
+                    value={endDate}
+                    onChange={(e) => setEndDate(e.target.value)}
+                    required
+                  />
+                </label>
+              </div>
+              <button className="btn" type="submit">
+                Create Camp
+              </button>
+            </form>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
