@@ -25,7 +25,7 @@ export function OfficerView({ isOnline }: { isOnline: boolean }) {
   const [minPercent, setMinPercent] = useState<number>(75);
   const [csvText, setCsvText] = useState("");
   const [importMsg, setImportMsg] = useState("");
-  const apiBase = `${(import.meta.env.VITE_API_URL || "").replace(/\/$/, "")}/api/v1`;
+  const apiBase = "/api/v1";
   const [message, setMessage] = useState("");
 
   // Create camp form
