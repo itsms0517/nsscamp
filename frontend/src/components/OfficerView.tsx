@@ -24,6 +24,7 @@ export function OfficerView({ isOnline }: { isOnline: boolean }) {
   const [certificates, setCertificates] = useState<CertificateInfo[]>([]);
   const [minPercent, setMinPercent] = useState<number>(75);
   const [csvText, setCsvText] = useState("");
+  const [importMsg, setImportMsg] = useState("");
   const apiBase = `${(import.meta.env.VITE_API_URL || "").replace(/\/$/, "")}/api/v1`;
   const [message, setMessage] = useState("");
 
@@ -155,19 +156,33 @@ export function OfficerView({ isOnline }: { isOnline: boolean }) {
 
   async function handleImportCsv(e: FormEvent) {
     e.preventDefault();
-    if (!selectedCampId || !csvText.trim()) return;
+    setImportMsg("");
+    if (!selectedCampId) {
+      setImportMsg("Please create a camp first (see Create Camp below) before importing students.");
+      return;
+    }
+    if (!csvText.trim()) {
+      setImportMsg("Please paste CSV rows or upload a .csv file first.");
+      return;
+    }
     try {
-      const res = await apiFetch<{ created: number; updated: number; errors: unknown[] }>(
+      setImportMsg("Importing students...");
+      const res = await apiFetch<{ created: number; updated: number; errors: Array<{ row: number; error: string }> }>(
         `/camps/${selectedCampId}/members/import`,
         {
           method: "POST",
           body: JSON.stringify({ csv: csvText }),
         }
       );
-      setMessage(`Imported: ${res.created} created, ${res.updated} updated.`);
+      const errNote = res.errors.length > 0 ? ` (${res.errors.length} row errors)` : "";
+      const summary = `Imported: ${res.created} created, ${res.updated} updated${errNote}.`;
+      setImportMsg(summary);
+      setMessage(summary);
       setCsvText("");
     } catch (err) {
-      setMessage(err instanceof Error ? err.message : "Import failed");
+      const errText = err instanceof Error ? err.message : "Import failed";
+      setImportMsg(errText);
+      setMessage(errText);
     }
   }
 
@@ -205,6 +220,26 @@ export function OfficerView({ isOnline }: { isOnline: boolean }) {
       {message && (
         <div className="card" style={{ borderColor: "var(--primary)" }}>
           {message}
+        </div>
+      )}
+
+      {isOnline && (
+        <div className="card">
+          <label>
+            <strong>Active Camp</strong>
+            <select
+              className="select"
+              value={selectedCampId}
+              onChange={(e) => setSelectedCampId(Number(e.target.value))}
+            >
+              {camps.length === 0 && <option value={0}>No camps yet — create one below</option>}
+              {camps.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name} ({c.village})
+                </option>
+              ))}
+            </select>
+          </label>
         </div>
       )}
 
@@ -375,6 +410,7 @@ export function OfficerView({ isOnline }: { isOnline: boolean }) {
               <button className="btn" type="submit">
                 Import Students
               </button>
+              {importMsg && <p style={{ fontSize: 14, marginTop: 8 }}>{importMsg}</p>}
             </form>
           </div>
 
