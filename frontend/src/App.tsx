@@ -76,14 +76,14 @@ export function App() {
         </div>
         <div className="row">
           <button
-            className="btn btn-secondary"
+            className="btn btn-sm btn-secondary"
             onClick={() => setTab(tab === "app" ? "verify" : "app")}
           >
             {tab === "app" ? "Verify Certificate" : "Back to App"}
           </button>
           {user && (
             <button
-              className="btn btn-secondary"
+              className="btn btn-sm btn-secondary"
               onClick={handleLogout}
               disabled={pendingCount > 0}
               title={pendingCount > 0 ? "Sync pending records first" : "Sign out"}

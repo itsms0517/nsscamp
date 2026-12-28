@@ -25,6 +25,7 @@ export function OfficerView({ isOnline }: { isOnline: boolean }) {
   const [minPercent, setMinPercent] = useState<number>(75);
   const [csvText, setCsvText] = useState("");
   const [importMsg, setImportMsg] = useState("");
+  const [officerTab, setOfficerTab] = useState<"qr" | "attendance" | "setup">("qr");
   const apiBase = "/api/v1";
   const [message, setMessage] = useState("");
 
@@ -52,6 +53,8 @@ export function OfficerView({ isOnline }: { isOnline: boolean }) {
       setCamps(list);
       if (list.length > 0 && !selectedCampId) {
         setSelectedCampId(list[0].id);
+      } else if (list.length === 0) {
+        setOfficerTab("setup");
       }
     } catch {
       const cached = await getCachedSessions();
@@ -243,50 +246,76 @@ export function OfficerView({ isOnline }: { isOnline: boolean }) {
         </div>
       )}
 
-      <div className="card">
-        <h2>Live Session QR (Works Offline)</h2>
-        <label>
-          Select Session
-          <select
-            className="select"
-            value={activeSessionId}
-            onChange={(e) => setActiveSessionId(Number(e.target.value))}
-          >
-            {sessions.length === 0 && <option value={0}>No sessions</option>}
-            {sessions.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.title}
-              </option>
-            ))}
-          </select>
-        </label>
-        {qrDataUrl && (
-          <div className="qr-box">
-            <img src={qrDataUrl} alt="Session QR" />
-            <p style={{ fontSize: 18, fontWeight: 700, letterSpacing: 2, margin: "8px 0 4px" }}>
-              {qrCodeText}
-            </p>
-            <p style={{ color: "var(--muted)", fontSize: 13, margin: 0 }}>
-              Refreshes in {secondsLeft}s
-            </p>
-          </div>
-        )}
+      <div className="tabs">
+        <button
+          type="button"
+          className={`tab-btn ${officerTab === "qr" ? "active" : ""}`}
+          onClick={() => setOfficerTab("qr")}
+        >
+          Live QR
+        </button>
+        <button
+          type="button"
+          className={`tab-btn ${officerTab === "attendance" ? "active" : ""}`}
+          onClick={() => setOfficerTab("attendance")}
+        >
+          Attendance ({attendance.length})
+        </button>
+        <button
+          type="button"
+          className={`tab-btn ${officerTab === "setup" ? "active" : ""}`}
+          onClick={() => setOfficerTab("setup")}
+        >
+          Setup & Import
+        </button>
       </div>
 
-      {isOnline && (
+      {officerTab === "qr" && (
+        <div className="card">
+          <h2>Live Session QR (Works Offline)</h2>
+          <label>
+            Select Session
+            <select
+              className="select"
+              value={activeSessionId}
+              onChange={(e) => setActiveSessionId(Number(e.target.value))}
+            >
+              {sessions.length === 0 && <option value={0}>No sessions</option>}
+              {sessions.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.title}
+                </option>
+              ))}
+            </select>
+          </label>
+          {qrDataUrl && (
+            <div className="qr-box">
+              <img src={qrDataUrl} alt="Session QR" style={{ maxWidth: "100%", height: "auto" }} />
+              <p style={{ fontSize: 20, fontWeight: 700, letterSpacing: 2, margin: "10px 0 4px" }}>
+                {qrCodeText}
+              </p>
+              <p style={{ color: "var(--muted)", fontSize: 13, margin: 0 }}>
+                Refreshes in {secondsLeft}s
+              </p>
+            </div>
+          )}
+        </div>
+      )}
+
+      {isOnline && officerTab === "attendance" && (
         <>
           <div className="card">
             <h3>Attendance Approval & Export</h3>
             {selectedCampId > 0 && (
               <div className="row" style={{ marginBottom: 12 }}>
                 <a
-                  className="btn btn-secondary"
+                  className="btn btn-sm btn-secondary"
                   href={`${apiBase}/camps/${selectedCampId}/reports/attendance?format=csv`}
                 >
                   Export CSV
                 </a>
                 <a
-                  className="btn btn-secondary"
+                  className="btn btn-sm btn-secondary"
                   href={`${apiBase}/camps/${selectedCampId}/reports/attendance?format=xlsx`}
                 >
                   Export Excel
@@ -302,7 +331,7 @@ export function OfficerView({ isOnline }: { isOnline: boolean }) {
                     style={{ width: 64, padding: "6px 8px", borderRadius: 6, border: "1px solid var(--border)" }}
                   />
                 </label>
-                <button className="btn" onClick={handleIssueCertificates}>
+                <button className="btn btn-sm" onClick={handleIssueCertificates}>
                   Issue Certificates ({minPercent}%+)
                 </button>
               </div>
@@ -311,15 +340,7 @@ export function OfficerView({ isOnline }: { isOnline: boolean }) {
               <p style={{ color: "var(--muted)", fontSize: 14 }}>No attendance records yet.</p>
             ) : (
               attendance.map((a) => (
-                <div
-                  key={a.id}
-                  className="row"
-                  style={{
-                    justifyContent: "space-between",
-                    padding: "8px 0",
-                    borderBottom: "1px solid var(--border)",
-                  }}
-                >
+                <div key={a.id} className="list-item">
                   <div>
                     <strong>{a.roll_no}</strong> {a.user_name} ({a.session_title}){" "}
                     <span className={`badge badge-${a.status}`}>{a.status}</span>
@@ -329,13 +350,13 @@ export function OfficerView({ isOnline }: { isOnline: boolean }) {
                   </div>
                   <div className="row">
                     <button
-                      className="btn btn-success"
+                      className="btn btn-sm btn-success"
                       onClick={() => handleApprove(a.id, "approved")}
                     >
                       Approve
                     </button>
                     <button
-                      className="btn btn-danger"
+                      className="btn btn-sm btn-danger"
                       onClick={() => handleApprove(a.id, "rejected")}
                     >
                       Reject
@@ -351,19 +372,28 @@ export function OfficerView({ isOnline }: { isOnline: boolean }) {
             {certificates.length === 0 ? (
               <p style={{ color: "var(--muted)", fontSize: 14 }}>No certificates issued yet.</p>
             ) : (
-              <ul style={{ paddingLeft: 18, margin: 0 }}>
+              <div>
                 {certificates.map((c) => (
-                  <li key={c.id} style={{ marginBottom: 6 }}>
-                    <strong>{c.roll_no}</strong> {c.user_name} — Code:{" "}
-                    <code style={{ fontWeight: 700, background: "#f1f5f9", padding: "2px 6px", borderRadius: 4 }}>
+                  <div key={c.id} className="list-item">
+                    <div>
+                      <strong>{c.roll_no}</strong> {c.user_name}
+                      <div style={{ fontSize: 12, color: "var(--muted)" }}>
+                        {c.hours} hrs · Issued {formatIST(c.issued_at)}
+                      </div>
+                    </div>
+                    <code style={{ fontWeight: 700, background: "#f1f5f9", padding: "4px 8px", borderRadius: 6 }}>
                       {c.code}
-                    </code>{" "}
-                    ({c.hours} hrs · Issued {formatIST(c.issued_at)})
-                  </li>
+                    </code>
+                  </div>
                 ))}
-              </ul>
+              </div>
             )}
           </div>
+        </>
+      )}
+
+      {isOnline && officerTab === "setup" && (
+        <>
 
           <div className="card">
             <h3>Import Students (CSV)</h3>
