@@ -66,24 +66,24 @@ export function App() {
   return (
     <div className="container">
       <header className="header">
-        <div>
-          <strong style={{ fontSize: 18 }}>NSS Camp Trail</strong>
-          <div>
-            <span className={`badge ${isOnline ? "badge-online" : "badge-offline"}`}>
-              {isOnline ? "Online" : "Offline"}
-            </span>
-          </div>
+        <div style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
+          <strong style={{ fontSize: 16, whiteSpace: "nowrap" }}>NSS Camp Trail</strong>
+          <span className={`badge ${isOnline ? "badge-online" : "badge-offline"}`}>
+            {isOnline ? "Online" : "Offline"}
+          </span>
         </div>
-        <div className="row">
+        <div className="row" style={{ flexWrap: "nowrap", gap: 6 }}>
           <button
             className="btn btn-sm btn-secondary"
+            style={{ whiteSpace: "nowrap" }}
             onClick={() => setTab(tab === "app" ? "verify" : "app")}
           >
-            {tab === "app" ? "Verify Certificate" : "Back to App"}
+            {tab === "app" ? "Verify" : "Back"}
           </button>
           {user && (
             <button
               className="btn btn-sm btn-secondary"
+              style={{ whiteSpace: "nowrap" }}
               onClick={handleLogout}
               disabled={pendingCount > 0}
               title={pendingCount > 0 ? "Sync pending records first" : "Sign out"}

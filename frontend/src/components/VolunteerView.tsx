@@ -275,7 +275,7 @@ export function VolunteerView({ isOnline, onPendingCountChange }: VolunteerViewP
     <div>
       <div className="card">
         <h2>Mark Attendance</h2>
-        <div className="row" style={{ marginBottom: 12 }}>
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, marginBottom: 14 }}>
           {!cameraOpen ? (
             <button
               type="button"
@@ -283,7 +283,7 @@ export function VolunteerView({ isOnline, onPendingCountChange }: VolunteerViewP
               onClick={startCamera}
               disabled={sessions.length === 0}
             >
-              Scan QR with Camera
+              Scan QR
             </button>
           ) : (
             <button type="button" className="btn btn-danger" onClick={stopCamera}>
@@ -291,7 +291,7 @@ export function VolunteerView({ isOnline, onPendingCountChange }: VolunteerViewP
             </button>
           )}
           <label className="btn btn-secondary" style={{ cursor: "pointer" }}>
-            Scan via Photo
+            Scan Photo
             <input
               type="file"
               accept="image/*"
