@@ -1,3 +1,5 @@
+const API_BASE = `${(import.meta.env.VITE_API_URL || "").replace(/\/$/, "")}/api/v1`;
+
 function getCookie(name: string): string {
   const match = document.cookie.match(new RegExp(`(^| )${name}=([^;]+)`));
   return match ? decodeURIComponent(match[2]) : "";
@@ -16,7 +18,7 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
     }
   }
 
-  const res = await fetch(`/api/v1${path}`, {
+  const res = await fetch(`${API_BASE}${path}`, {
     ...init,
     headers,
     credentials: "include",

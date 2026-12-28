@@ -113,18 +113,26 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 # Cookie & CSRF security
 FRONTEND_ORIGIN = os.getenv("FRONTEND_ORIGIN", "http://localhost:5173")
+_origins = [o.strip().rstrip("/") for o in FRONTEND_ORIGIN.split(",") if o.strip()]
 CORS_ALLOW_ALL_ORIGINS = DEBUG
-CORS_ALLOWED_ORIGINS = [FRONTEND_ORIGIN]
+CORS_ALLOWED_ORIGINS = _origins
+CORS_ALLOWED_ORIGIN_REGEXES = [r"^https://.*\.vercel\.app$"] if os.getenv("ALLOW_VERCEL_ORIGINS", "true").lower() in ("1", "true", "yes") else []
 CORS_ALLOW_CREDENTIALS = True
-CSRF_TRUSTED_ORIGINS = [FRONTEND_ORIGIN, "https://*.trycloudflare.com"] if DEBUG else [FRONTEND_ORIGIN]
+CSRF_TRUSTED_ORIGINS = (
+    _origins + ["https://*.trycloudflare.com", "https://*.vercel.app"]
+    if (DEBUG or os.getenv("ALLOW_VERCEL_ORIGINS", "true").lower() in ("1", "true", "yes"))
+    else _origins
+)
 if RENDER_HOSTNAME:
     CSRF_TRUSTED_ORIGINS.append(f"https://{RENDER_HOSTNAME}")
 SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+
+CROSS_ORIGIN_COOKIES = os.getenv("CROSS_ORIGIN_COOKIES", "false").lower() in ("1", "true", "yes")
 SESSION_COOKIE_HTTPONLY = True
-SESSION_COOKIE_SAMESITE = "Lax"
-CSRF_COOKIE_SAMESITE = "Lax"
-SESSION_COOKIE_SECURE = not DEBUG
-CSRF_COOKIE_SECURE = not DEBUG
+SESSION_COOKIE_SAMESITE = "None" if CROSS_ORIGIN_COOKIES else "Lax"
+CSRF_COOKIE_SAMESITE = "None" if CROSS_ORIGIN_COOKIES else "Lax"
+SESSION_COOKIE_SECURE = (not DEBUG) or CROSS_ORIGIN_COOKIES
+CSRF_COOKIE_SECURE = (not DEBUG) or CROSS_ORIGIN_COOKIES
 
 # DRF
 REST_FRAMEWORK = {

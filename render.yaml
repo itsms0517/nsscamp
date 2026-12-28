@@ -4,10 +4,10 @@ databases:
 
 services:
   - type: web
-    name: nss-camp-trail
+    name: nss-camp-trail-api
     runtime: python
     plan: free
-    buildCommand: "./build.sh"
+    buildCommand: "pip install -r backend/requirements.txt && python backend/manage.py collectstatic --no-input && python backend/manage.py migrate"
     startCommand: "gunicorn --chdir backend config.wsgi:application --bind 0.0.0.0:$PORT --workers 2"
     healthCheckPath: /api/v1/health
     envVars:
@@ -19,5 +19,9 @@ services:
         generateValue: true
       - key: DJANGO_DEBUG
         value: "False"
+      - key: CROSS_ORIGIN_COOKIES
+        value: "True"
+      - key: ALLOW_VERCEL_ORIGINS
+        value: "True"
       - key: PYTHON_VERSION
         value: "3.12.7"

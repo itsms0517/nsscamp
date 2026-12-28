@@ -24,6 +24,7 @@ export function OfficerView({ isOnline }: { isOnline: boolean }) {
   const [certificates, setCertificates] = useState<CertificateInfo[]>([]);
   const [minPercent, setMinPercent] = useState<number>(75);
   const [csvText, setCsvText] = useState("");
+  const apiBase = `${(import.meta.env.VITE_API_URL || "").replace(/\/$/, "")}/api/v1`;
   const [message, setMessage] = useState("");
 
   // Create camp form
@@ -245,13 +246,13 @@ export function OfficerView({ isOnline }: { isOnline: boolean }) {
               <div className="row" style={{ marginBottom: 12 }}>
                 <a
                   className="btn btn-secondary"
-                  href={`/api/v1/camps/${selectedCampId}/reports/attendance?format=csv`}
+                  href={`${apiBase}/camps/${selectedCampId}/reports/attendance?format=csv`}
                 >
                   Export CSV
                 </a>
                 <a
                   className="btn btn-secondary"
-                  href={`/api/v1/camps/${selectedCampId}/reports/attendance?format=xlsx`}
+                  href={`${apiBase}/camps/${selectedCampId}/reports/attendance?format=xlsx`}
                 >
                   Export Excel
                 </a>
