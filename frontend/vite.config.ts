@@ -17,8 +17,12 @@ export default defineConfig({
         start_url: "/",
       },
       workbox: {
+        skipWaiting: true,
+        clientsClaim: true,
+        cleanupOutdatedCaches: true,
         globPatterns: ["**/*.{js,css,html,ico,png,svg}"],
         navigateFallback: "/index.html",
+        navigateFallbackDenylist: [/^\/api/, /^\/admin/],
       },
     }),
   ],

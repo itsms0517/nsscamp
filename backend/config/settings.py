@@ -138,6 +138,7 @@ CSRF_COOKIE_SECURE = (not DEBUG) or CROSS_ORIGIN_COOKIES
 REST_FRAMEWORK = {
     "URL_FORMAT_OVERRIDE": None,
     "DEFAULT_AUTHENTICATION_CLASSES": [
+        "accounts.authentication.SignedBearerAuthentication",
         "rest_framework.authentication.SessionAuthentication",
     ],
     "DEFAULT_PERMISSION_CLASSES": [

@@ -1,4 +1,17 @@
 const API_BASE = "/api/v1";
+const TOKEN_KEY = "nss_auth_token";
+
+export function setAuthToken(token: string | null): void {
+  if (token) {
+    localStorage.setItem(TOKEN_KEY, token);
+  } else {
+    localStorage.removeItem(TOKEN_KEY);
+  }
+}
+
+export function getAuthToken(): string | null {
+  return localStorage.getItem(TOKEN_KEY);
+}
 
 function getCookie(name: string): string {
   const match = document.cookie.match(new RegExp(`(^| )${name}=([^;]+)`));
@@ -10,6 +23,10 @@ export async function apiFetch<T>(path: string, init: RequestInit = {}): Promise
   const headers = new Headers(init.headers);
   if (!headers.has("Content-Type") && !(init.body instanceof FormData)) {
     headers.set("Content-Type", "application/json");
+  }
+  const token = getAuthToken();
+  if (token && !headers.has("Authorization")) {
+    headers.set("Authorization", `Bearer ${token}`);
   }
   if (!["GET", "HEAD", "OPTIONS"].includes(method)) {
     const csrf = getCookie("csrftoken");
@@ -45,6 +62,7 @@ export interface UserInfo {
   phone: string;
   role: "volunteer" | "group_leader" | "officer" | "admin";
   must_change_password: boolean;
+  token?: string;
 }
 
 export interface CampInfo {

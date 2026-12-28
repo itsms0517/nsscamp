@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { apiFetch, type UserInfo } from "./lib/api";
+import { apiFetch, setAuthToken, type UserInfo } from "./lib/api";
 import { getMeta, getPendingScans, setMeta } from "./lib/db";
 import { ChangePasswordView, LoginView } from "./components/LoginView";
 import { OfficerView } from "./components/OfficerView";
@@ -36,6 +36,7 @@ export function App() {
             const cached = await getMeta<UserInfo>("user");
             if (cached) setUser(cached);
           } else {
+            setAuthToken(null);
             await setMeta("user", null);
             setUser(null);
           }
@@ -57,6 +58,7 @@ export function App() {
     } catch {
       // ignore if offline
     }
+    setAuthToken(null);
     await setMeta("user", null);
     setUser(null);
   }
@@ -97,6 +99,7 @@ export function App() {
       ) : !user ? (
         <LoginView
           onSuccess={async (u) => {
+            if (u.token) setAuthToken(u.token);
             setUser(u);
             await setMeta("user", u);
           }}
@@ -104,6 +107,7 @@ export function App() {
       ) : user.must_change_password ? (
         <ChangePasswordView
           onSuccess={async (u) => {
+            if (u.token) setAuthToken(u.token);
             setUser(u);
             await setMeta("user", u);
           }}

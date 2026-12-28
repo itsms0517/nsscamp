@@ -7,6 +7,7 @@ from rest_framework.response import Response
 from rest_framework.throttling import SimpleRateThrottle
 from rest_framework.views import APIView
 
+from accounts.authentication import make_auth_token
 from accounts.serializers import ChangePasswordSerializer, LoginSerializer, UserSerializer
 
 
@@ -36,7 +37,9 @@ class LoginView(APIView):
                 status=status.HTTP_401_UNAUTHORIZED,
             )
         login(request, user)
-        return Response(UserSerializer(user).data)
+        data = UserSerializer(user).data
+        data["token"] = make_auth_token(user)
+        return Response(data)
 
 
 class LogoutView(APIView):
@@ -71,4 +74,6 @@ class ChangePasswordView(APIView):
         user.must_change_password = False
         user.save(update_fields=["password", "must_change_password"])
         login(request, user)
-        return Response(UserSerializer(user).data)
+        data = UserSerializer(user).data
+        data["token"] = make_auth_token(user)
+        return Response(data)
